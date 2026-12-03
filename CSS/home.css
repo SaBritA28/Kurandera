@@ -289,9 +289,9 @@ body {
 
 @media (max-width: 600px) {
     .hero-section {
-        height: 68vh;
-        min-height: 430px;
-        max-height: 560px;
+        height: 52vh;
+        min-height: 320px;
+        max-height: 380px;
         padding: 0 24px;
         overflow: hidden;
     }
@@ -314,8 +314,8 @@ body {
     }
 
     .hero-image-container {
-        width: 70%;
-        right: -20px;
+        width: 65%;
+        right: -15px;
         overflow: hidden;
     }
 
@@ -327,9 +327,9 @@ body {
     }
 
     .bg-turquoise-shape {
-        width: 260px;
-        height: 260px;
-        right: 12%;
+        width: 190px;
+        height: 190px;
+        right: 10%;
         border-top-left-radius: 50%;
         border-top-right-radius: 50%;
     }
