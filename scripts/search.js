@@ -1,50 +1,99 @@
 // ==========================================================================
-// BUSCADOR EN VIVO Y CONTROL DE BANNER - KURANDERA
+// BUSCADOR EN VIVO - KURANDERA
 // ==========================================================================
 
 document.addEventListener('DOMContentLoaded', () => {
-    // Delegación de eventos para capturar la escritura en el input de búsqueda
-    document.addEventListener('input', (e) => {
-        if (e.target && e.target.id === 'searchInput') {
-            const query = e.target.value.toLowerCase().trim();
-            const bannerSection = document.querySelector('.hero-section') || document.querySelector('.banner-section') || document.querySelector('header + section');
-            
-            // Si el usuario escribe algo, ocultamos el banner principal
-            if (query !== "") {
-                if (bannerSection) bannerSection.style.display = 'none';
-            } else {
-                // Si borra todo, volvemos a mostrar el banner
-                if (bannerSection) bannerSection.style.display = '';
-            }
-            
-            // Filtrar las tarjetas de productos en tiempo real
-            const tarjetasProductos = document.querySelectorAll('.product-card');
-            if (tarjetasProductos.length === 0) return;
+    let activeQuery = '';
 
-            tarjetasProductos.forEach(card => {
-                const titulo = card.querySelector('.product-title')?.textContent.toLowerCase() || "";
-                const precio = card.querySelector('.product-price')?.textContent.toLowerCase() || "";
-                
-                if (titulo.includes(query) || precio.includes(query)) {
-                    card.style.display = ""; 
-                } else {
-                    card.style.display = "none"; 
+    const filterProducts = query => {
+        const cards = document.querySelectorAll('.product-card');
+
+        cards.forEach(card => {
+            const title = card.querySelector('.product-title')?.textContent.toLowerCase() || '';
+            const price = card.querySelector('.product-price')?.textContent.toLowerCase() || '';
+            card.style.display = title.includes(query) || price.includes(query) ? '' : 'none';
+        });
+    };
+
+    const applySearch = query => {
+        activeQuery = query.toLowerCase().trim();
+
+        const banner = document.querySelector('.hero-section, .banner-section');
+        if (banner) {
+            banner.style.display = activeQuery ? 'none' : '';
+        }
+
+        filterProducts(activeQuery);
+    };
+
+    const submitSearch = () => {
+        const input = document.getElementById('searchInput');
+        if (!input) return;
+
+        const query = input.value.trim();
+        if (!query) {
+            input.focus();
+            return;
+        }
+
+        if (!document.querySelector('.product-card')) {
+            window.location.href = `home.html?search=${encodeURIComponent(query)}`;
+            return;
+        }
+
+        applySearch(query);
+    };
+
+    document.addEventListener('input', event => {
+        if (event.target?.id === 'searchInput') {
+            applySearch(event.target.value);
+        }
+    });
+
+    document.addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('.search-btn')) {
+            submitSearch();
+        }
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.target?.id === 'searchInput' && event.key === 'Enter') {
+            event.preventDefault();
+            submitSearch();
+        }
+    });
+
+    const initialQuery = new URLSearchParams(window.location.search).get('search') || '';
+
+    if (initialQuery) {
+        applySearch(initialQuery);
+
+        const initializeSearchInput = () => {
+            const input = document.getElementById('searchInput');
+            if (!input) return false;
+
+            input.value = initialQuery;
+            return true;
+        };
+
+        if (!initializeSearchInput()) {
+            const headerObserver = new MutationObserver(() => {
+                if (initializeSearchInput()) {
+                    headerObserver.disconnect();
                 }
             });
+            headerObserver.observe(document.body, { childList: true, subtree: true });
         }
-    });
 
-    // Si el usuario hace clic en cualquier otro lado de la página, restauramos el banner y limpiamos la vista si es necesario
-    document.addEventListener('click', (e) => {
-        const searchBox = document.querySelector('.search-box');
-        const bannerSection = document.querySelector('.hero-section') || document.querySelector('.banner-section') || document.querySelector('header + section');
-        const searchInput = document.getElementById('searchInput');
-
-        // Si hacen clic fuera del buscador y el input está vacío, aseguramos que el banner vuelva a verse
-        if (searchBox && !searchBox.contains(e.target)) {
-            if (searchInput && searchInput.value.trim() === "") {
-                if (bannerSection) bannerSection.style.display = '';
-            }
+        const productsContainer = document.getElementById('productosContainer');
+        if (productsContainer) {
+            const observer = new MutationObserver(() => {
+                filterProducts(activeQuery);
+                if (productsContainer.querySelector('.product-card')) {
+                    observer.disconnect();
+                }
+            });
+            observer.observe(productsContainer, { childList: true });
         }
-    });
-});s
+    }
+});
