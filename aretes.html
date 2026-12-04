@@ -4,10 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Aretes - KURANDERAMX</title>
-    <!-- Google Fonts: Montserrat -->
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
     
-    <!-- Hojas de estilos externas -->
     <link rel="stylesheet" href="CSS/home.css">
     <link rel="stylesheet" href="CSS/aretes.css">
     <link rel="stylesheet" href="CSS/footer.css">
@@ -18,7 +16,6 @@
         <div id="header"></div>
     </header>
 
-    <!-- Sección de Productos de Aretes en Cuadrícula -->
     <section class="productos-section" style="padding: 40px 20px; margin-top: 20px;">
         <h2 class="section-heading" style="text-align: center; margin-bottom: 30px;">ARETES</h2>
         
@@ -31,102 +28,152 @@
         <div id="footer"></div>
     </footer>
 
-    <!-- Lógica del Catálogo adaptada para leer la tercera pestaña (GID específico) -->
     <script>
-        const SPREADSHEET_ID = '1bliVSZrIA0-MXRBsVztA5woG7rAwuL4_Zoabst8NWSc';
-        
-        // GID de la tercera pestaña (si tu tercera pestaña tiene otro gid en la URL de tu navegador, cámbialo aquí)
-        const GID_HOJA_CONJUNTOS = '1452395999'; 
-        const CSV_URL = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${GID_HOJA_CONJUNTOS}`;
+        const SHEET_ID = '1bliVSZrIA0-MXRBsVztA5woG7rAwuL4_Zoabst8NWSc';
+        const NOMBRE_HOJA = 'Aretes';
+        const URL_CSV_ARETES = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(NOMBRE_HOJA)}`;
 
-        async function cargarProductos() {
-            try {
-                const urlSinCache = `${CSV_URL}&t=${new Date().getTime()}`;
-                const response = await fetch(urlSinCache);
-                if (!response.ok) throw new Error('Error al conectar con Google Sheets');
-                
-                const csvText = await response.text();
-                const conjuntos = parseCSV(csvText);
-                
-                renderizarProductos(conjuntos);
-            } catch (error) {
-                console.error('Error:', error);
-                document.getElementById('productosContainer').innerHTML = `
-                    <p style="text-align: center; color: red; grid-column: 1/-1;">
-                        No se pudieron cargar los conjuntos. Verifica que la hoja sea pública.
-                    </p>`;
-            }
-        }
+        function parsearLineaCSV(linea) {
+            const columnas = [];
+            let valor = '';
+            let dentroComillas = false;
 
-        function parseCSV(text) {
-            const lines = text.split('\n').filter(line => line.trim() !== '');
-            if (lines.length === 0) return [];
-            
-            const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-            const result = [];
-            
-            for (let i = 1; i < lines.length; i++) {
-                const currentLine = lines[i].split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
-                const obj = {};
-                for (let j = 0; j < headers.length; j++) {
-                    let value = currentLine[j] ? currentLine[j].trim() : '';
-                    value = value.replace(/^"(.*)"$/, '$1');
-                    obj[headers[j]] = value;
+            for (let i = 0; i < linea.length; i++) {
+                const c = linea[i];
+                const sig = linea[i + 1];
+
+                if (c === '"' && dentroComillas && sig === '"') {
+                    valor += '"';
+                    i++;
+                } else if (c === '"') {
+                    dentroComillas = !dentroComillas;
+                } else if (c === ',' && !dentroComillas) {
+                    columnas.push(valor.trim());
+                    valor = '';
+                } else {
+                    valor += c;
                 }
-                result.push(obj);
             }
-            return result;
+            columnas.push(valor.trim());
+            return columnas;
         }
 
-        function renderizarProductos(productos) {
-            const container = document.getElementById('productosContainer');
-            if (!container) return;
-            
-            container.innerHTML = '';
+        function obtenerAretesDesdeCSV(textoCSV) {
+            if (!textoCSV || /^\s*<!doctype html|<html/i.test(textoCSV)) {
+                throw new Error('No se recibió CSV válido desde Google Sheets.');
+            }
 
-            if (productos.length === 0) {
-                container.innerHTML = '<p style="text-align: center; grid-column: 1/-1;">No hay conjuntos disponibles en esta pestaña.</p>';
+            const filas = textoCSV
+                .split(/\r?\n/)
+                .map(f => f.trim())
+                .filter(f => f.length > 0);
+
+            if (filas.length < 2) return [];
+
+            const encabezados = parsearLineaCSV(filas[0]).map(h => h.toLowerCase().trim());
+            const lista = [];
+
+            for (let i = 1; i < filas.length; i++) {
+                const celdas = parsearLineaCSV(filas[i]);
+                const fila = {};
+
+                encabezados.forEach((enc, idx) => {
+                    fila[enc] = (celdas[idx] || '').trim();
+                });
+
+                const titulo = (fila.producto || fila.nombre || fila.titulo || '').trim();
+                if (!titulo) continue;
+
+                lista.push({
+                    id: fila.id || String(i),
+                    titulo,
+                    precio: (fila.precio || '0').replace(/[^0-9.]/g, '') || '0',
+                    imagen: (fila.imagen || fila.foto || fila.url || '').replace(/^["']+|["']+$/g, '').trim()
+                });
+            }
+
+            return lista;
+        }
+
+        function pintarAretes(aretes) {
+            const contenedor = document.getElementById('productosContainer');
+            if (!contenedor) return;
+
+            contenedor.innerHTML = '';
+
+            if (!aretes.length) {
+                contenedor.innerHTML = '<p style="text-align: center; grid-column: 1/-1;">No hay aretes registrados en esta hoja.</p>';
                 return;
             }
 
-            productos.forEach(prod => {
-                if (!prod.producto) return;
+            aretes.forEach(arete => {
+                const tarjeta = document.createElement('div');
+                tarjeta.className = 'product-card';
 
-                let imagenSrc = prod.imagen ? prod.imagen.trim().replace(/['"]+/g, '') : '';
-                if (!imagenSrc || (!imagenSrc.startsWith('http://') && !imagenSrc.startsWith('https://'))) {
-                    imagenSrc = 'https://via.placeholder.com/300?text=Kurandera';
-                }
+                const cajaImagen = document.createElement('div');
+                cajaImagen.className = 'product-img-container';
 
-                const card = document.createElement('div');
-                card.className = 'product-card';
-                card.innerHTML = `
-                    <div class="product-img-container">
-                        <img alt="">
-                    </div>
-                    <div class="product-info">
-                        <h3 class="product-title"></h3>
-                        <p class="product-price"></p>
-                        <button class="btn-buy" style="margin-top: 8px; cursor: pointer;">Agregar al carrito</button>
-                    </div>
-                `;
-                const imagen = card.querySelector('img');
-                imagen.src = imagenSrc;
-                imagen.alt = prod.producto;
-                imagen.addEventListener('error', () => {
-                    imagen.src = 'https://via.placeholder.com/300?text=Error+de+Imagen';
+                const img = document.createElement('img');
+                img.src = (arete.imagen.startsWith('http://') || arete.imagen.startsWith('https://'))
+                    ? arete.imagen
+                    : 'https://via.placeholder.com/300?text=Kurandera';
+                img.alt = arete.titulo;
+                img.addEventListener('error', () => {
+                    img.src = 'https://via.placeholder.com/300?text=Imagen+no+disponible';
                 }, { once: true });
-                card.querySelector('.product-title').textContent = prod.producto;
-                card.querySelector('.product-price').textContent = `$${prod.precio || '0'} MXN`;
-                container.appendChild(card);
+
+                cajaImagen.appendChild(img);
+
+                const info = document.createElement('div');
+                info.className = 'product-info';
+
+                const nombreEl = document.createElement('h3');
+                nombreEl.className = 'product-title';
+                nombreEl.textContent = arete.titulo;
+
+                const precioEl = document.createElement('p');
+                precioEl.className = 'product-price';
+                precioEl.textContent = `$${arete.precio} MXN`;
+
+                const btnCarrito = document.createElement('button');
+                btnCarrito.className = 'btn-buy';
+                btnCarrito.style.marginTop = '8px';
+                btnCarrito.style.cursor = 'pointer';
+                btnCarrito.textContent = 'Agregar al carrito';
+                btnCarrito.dataset.id = arete.id;
+                btnCarrito.dataset.name = arete.titulo;
+                btnCarrito.dataset.price = arete.precio;
+                btnCarrito.dataset.image = arete.imagen;
+
+                info.appendChild(nombreEl);
+                info.appendChild(precioEl);
+                info.appendChild(btnCarrito);
+
+                tarjeta.appendChild(cajaImagen);
+                tarjeta.appendChild(info);
+                contenedor.appendChild(tarjeta);
             });
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            cargarProductos();
-        });
+        async function iniciarPaginaAretes() {
+            const contenedor = document.getElementById('productosContainer');
+            try {
+                const res = await fetch(`${URL_CSV_ARETES}&cacheBust=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const csv = await res.text();
+                const aretes = obtenerAretesDesdeCSV(csv);
+                pintarAretes(aretes);
+            } catch (err) {
+                console.error('Error cargando aretes:', err);
+                if (contenedor) {
+                    contenedor.innerHTML = '<p style="text-align: center; color: red; grid-column: 1/-1;">No se pudieron cargar los aretes. Verifica que el archivo de Google Sheets esté público.</p>';
+                }
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', iniciarPaginaAretes);
     </script>
 
-    <!-- Scripts externos -->
     <script src="scripts/components.js"></script>
     <script src="scripts/search.js"></script>
     <script src="scripts/cart.js"></script>
